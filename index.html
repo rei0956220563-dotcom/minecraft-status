@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>サーバー稼働ボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+1:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #eef1ee; --panel: #ffffff; --fg: #18201b; --muted: #5d6b62; --line: #d3dbd5;
+  --on: #1f9d55; --on-glow: rgba(31,157,85,.28); --off: #c7372f; --off-glow: rgba(199,55,47,.22); --idle: #9aa69e;
+  --font-display: "DotGothic16", "M PLUS 1", system-ui, sans-serif;
+  --font-body: "M PLUS 1", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1411; --panel: #161d19; --fg: #e4ece6; --muted: #8fa096; --line: #26302a;
+    --on: #3ddc84; --on-glow: rgba(61,220,132,.30); --off: #ff5d52; --off-glow: rgba(255,93,82,.25); --idle: #55625a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  display: grid; place-items: center;
+  padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px));
+}
+.console {
+  width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 18px; padding: 28px 24px 22px; display: flex; flex-direction: column; gap: 22px;
+}
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.name { font-family: var(--font-mono); font-size: 13px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.live i { width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+.live.ok i { background: var(--on); }
+.status { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-block: 8px; }
+.lamp { width: 96px; height: 96px; border-radius: 50%; background: var(--idle); transition: background .3s, box-shadow .3s; }
+[data-state="on"] .lamp { background: var(--on); box-shadow: 0 0 0 10px var(--on-glow), 0 0 40px var(--on-glow); animation: pulse 2.4s ease-in-out infinite; }
+[data-state="off"] .lamp { background: var(--off); box-shadow: 0 0 0 10px var(--off-glow); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 16px var(--on-glow), 0 0 56px var(--on-glow); } }
+@media (prefers-reduced-motion: reduce) { [data-state="on"] .lamp { animation: none; } }
+.label { font-family: var(--font-display); font-size: 44px; line-height: 1; letter-spacing: .06em; }
+[data-state="on"] .label { color: var(--on); }
+[data-state="off"] .label { color: var(--off); }
+[data-state="none"] .label, [data-state="loading"] .label { color: var(--muted); font-size: 28px; }
+.sub { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+.switch {
+  appearance: none; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  border-radius: 999px; padding: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  font: 600 15px var(--font-body); cursor: pointer; width: 100%;
+}
+.switch span { padding: 14px 0; border-radius: 999px; text-align: center; color: var(--muted); transition: background .2s, color .2s; }
+[data-state="on"] .switch .s-on { background: var(--on); color: #fff; }
+[data-state="off"] .switch .s-off { background: var(--off); color: #fff; }
+.switch:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.switch:disabled { cursor: not-allowed; opacity: .55; }
+.log { font-size: 13px; color: var(--muted); text-align: center; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.note { font-size: 12px; color: var(--muted); text-align: center; }
+.note:empty { display: none; }
+.foot { display: grid; gap: 10px; }
+</style>
+</head>
+<body>
+<main class="console" id="app" data-state="loading">
+  <div class="head">
+    <div class="name" id="serverName">server://main</div>
+    <div class="live" id="live"><i></i><span id="liveText">接続中…</span></div>
+  </div>
+
+  <section class="status" aria-live="polite">
+    <div class="lamp" aria-hidden="true"></div>
+    <div class="label" id="label">読み込み中</div>
+    <div class="sub" id="sub">status</div>
+  </section>
+
+  <div class="foot">
+    <button class="switch" id="toggle" type="button" disabled aria-label="サーバー状態を切り替え">
+      <span class="s-on">稼働中</span><span class="s-off">停止中</span>
+    </button>
+    <div class="log" id="log"></div>
+    <div class="note" id="note"></div>
+  </div>
+</main>
+
+<script type="module">
+// ===== ここを書き換える =====================================
+// Firebase コンソール →「プロジェクトの設定」→「マイアプリ」の firebaseConfig をそのまま貼る
+const firebaseConfig = {
+  apiKey: "AIzaSyA9cG7x-D-KPP0yQukgpG7KfyRU6EKseso",
+  authDomain: "minecraftserver-85ec3.firebaseapp.com",
+  databaseURL: "https://minecraftserver-85ec3-default-rtdb.firebaseio.com",
+  projectId: "minecraftserver-85ec3",
+  storageBucket: "minecraftserver-85ec3.firebasestorage.app",
+  messagingSenderId: "283745052575",
+  appId: "1:283745052575:web:54835cc376dbae567f7faa",
+};
+// 画面左上に出すサーバー名
+const SERVER_NAME = "Minecraft Server";
+// ============================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const $ = (id) => document.getElementById(id);
+const app = $("app"), label = $("label"), sub = $("sub"), btn = $("toggle"),
+      log = $("log"), note = $("note"), live = $("live"), liveText = $("liveText");
+$("serverName").textContent = SERVER_NAME;
+
+let current = null, loaded = false, writing = false;
+
+const db = getDatabase(initializeApp(firebaseConfig));
+const statusRef = ref(db, "status");
+
+function fmt(ms) {
+  return new Date(ms).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function render() {
+  if (!current) {
+    app.dataset.state = "none";
+    label.textContent = "未設定";
+    sub.textContent = "下のボタンで状態を設定";
+    log.textContent = "";
+  } else {
+    const on = !!current.running;
+    app.dataset.state = on ? "on" : "off";
+    label.textContent = on ? "稼働中" : "停止中";
+    sub.textContent = on ? "server online" : "server offline";
+    log.textContent = current.at ? `${fmt(current.at)} に${on ? "起動" : "停止"}にしました` : "";
+  }
+  btn.disabled = !loaded || writing;
+}
+
+onValue(statusRef, (snap) => {
+  loaded = true;
+  live.classList.add("ok"); liveText.textContent = "リアルタイム同期";
+  current = snap.val();
+  render();
+}, () => {
+  live.classList.remove("ok"); liveText.textContent = "切断";
+  note.textContent = "状態を読み込めませんでした。データベースのルールを確認してください。";
+});
+
+btn.addEventListener("click", async () => {
+  if (writing) return;
+  writing = true; render();
+  try {
+    await set(statusRef, { running: !(current && current.running), at: Date.now() });
+    note.textContent = "";
+  } catch {
+    note.textContent = "切り替えできませんでした。もう一度押してください。";
+  } finally { writing = false; render(); }
+});
+</script>
+</body>
+</html>
